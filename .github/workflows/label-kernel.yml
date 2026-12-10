@@ -8,6 +8,7 @@ on:
 
 jobs:
   build-kernels-label:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build all affected Kernels from defined label
     permissions:
       contents: read

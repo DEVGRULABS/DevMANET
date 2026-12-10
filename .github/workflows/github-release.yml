@@ -11,6 +11,7 @@ on:
 
 jobs:
   release:
+    if: github.repository == 'OpenMANET/firmware'
     runs-on: ubuntu-latest
 
     steps:

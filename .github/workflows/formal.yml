@@ -8,6 +8,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'OpenMANET/firmware'
     name: Test Formalities
     permissions:
       contents: read

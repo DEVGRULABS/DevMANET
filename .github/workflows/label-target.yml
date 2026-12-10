@@ -8,6 +8,7 @@ on:
 
 jobs:
   build-target-label:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build target from defined label
     permissions:
       contents: read

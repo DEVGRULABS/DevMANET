@@ -29,6 +29,21 @@ on:
         required: false
         type: string
         default: ''
+      only_device:
+        description: 'Device profile to build alone, such as bcm2711_mm8108-usb. Empty builds every profile in the board diffconfig. Package selections from that diffconfig are left unchanged.'
+        required: false
+        type: string
+        default: ''
+      artifact_glob:
+        description: 'Shell glob of images to upload from the target bin directory. Empty uploads every img.gz and sysupgrade.bin.'
+        required: false
+        type: string
+        default: ''
+      artifact_name:
+        description: 'Workflow artifact name. Empty uses firmware-<board>.'
+        required: false
+        type: string
+        default: ''
     secrets:
       USIGN_PRIVATE_KEY:
         description: 'usign private key used to sign package indexes. Optional; an ephemeral key is generated when absent.'
@@ -95,6 +110,63 @@ jobs:
         run: |
           ./scripts/openmanet_setup.sh -i -b ${{ inputs.board }}
 
+      - name: Limit build to one device profile
+        if: inputs.only_device != ''
+        shell: bash
+        env:
+          ONLY_DEVICE: ${{ inputs.only_device }}
+        run: |
+          set -euo pipefail
+          snapshot="$(mktemp)"
+          after="$(mktemp)"
+          grep "DEVICE_${ONLY_DEVICE}=" .config | sort > "$snapshot"
+          if ! grep -q "_DEVICE_${ONLY_DEVICE}=y$" "$snapshot"; then
+            echo "Board config does not select device ${ONLY_DEVICE}"
+            cat "$snapshot"
+            exit 1
+          fi
+          multi_before=0
+          per_before=0
+          grep -qxF 'CONFIG_TARGET_MULTI_PROFILE=y' .config && multi_before=1
+          grep -qxF 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y' .config && per_before=1
+
+          tmp="$(mktemp)"
+          awk -v keep="$ONLY_DEVICE" '
+            /^CONFIG_TARGET_DEVICE_.*=y$/ {
+              line = $0
+              name = line
+              if (sub(/^CONFIG_TARGET_DEVICE_.*_DEVICE_/, "", name)) {
+                sub(/=y$/, "", name)
+                if (name != keep) {
+                  sym = line
+                  sub(/=y$/, "", sym)
+                  print "# " sym " is not set"
+                  next
+                }
+              }
+            }
+            { print }
+          ' .config > "$tmp"
+          mv "$tmp" .config
+          make defconfig
+
+          grep "DEVICE_${ONLY_DEVICE}=" .config | sort > "$after"
+          diff -u "$snapshot" "$after"
+          if [ "$multi_before" = 1 ]; then
+            grep -qxF 'CONFIG_TARGET_MULTI_PROFILE=y' .config
+          fi
+          if [ "$per_before" = 1 ]; then
+            grep -qxF 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y' .config
+          fi
+          echo "=== selected device profiles ==="
+          grep -E '^CONFIG_TARGET_DEVICE_.*_DEVICE_.*=y$' .config
+          extra="$(grep -E '^CONFIG_TARGET_DEVICE_.*_DEVICE_.*=y$' .config | grep -v "_DEVICE_${ONLY_DEVICE}=y$" || true)"
+          if [ -n "$extra" ]; then
+            echo "Build selected more than ${ONLY_DEVICE}:"
+            printf '%s\n' "$extra"
+            exit 1
+          fi
+
       - name: Install package signing key
         if: inputs.releasepackages
         env:
@@ -142,20 +214,44 @@ jobs:
           find bin/targets/${{ inputs.target }}/${{ inputs.subtarget }}/ -name "*.buildinfo"
 
       - name: Prepare artifacts
+        shell: bash
+        env:
+          ARTIFACT_GLOB: ${{ inputs.artifact_glob }}
+          ONLY_DEVICE: ${{ inputs.only_device }}
         run: |
-          mkdir -p artifacts/${{ inputs.board }}
-          cp bin/targets/${{ inputs.target }}/${{ inputs.subtarget }}/*.img.gz artifacts/${{ inputs.board }}/ 2>/dev/null || true
-          cp bin/targets/${{ inputs.target }}/${{ inputs.subtarget }}/*sysupgrade.bin artifacts/${{ inputs.board }}/ 2>/dev/null || true
-          cp bin/targets/${{ inputs.target }}/${{ inputs.subtarget }}/sha256sums artifacts/${{ inputs.board }}/ 2>/dev/null || true
-          echo "Board: ${{ inputs.board }}" > artifacts/${{ inputs.board }}/BOARD_INFO.txt
-          echo "Description: ${{ inputs.description }}" >> artifacts/${{ inputs.board }}/BOARD_INFO.txt
-          echo "Target: ${{ inputs.target }}/${{ inputs.subtarget }}" >> artifacts/${{ inputs.board }}/BOARD_INFO.txt
-          echo "Build Date: $(date -u +"%Y-%m-%d %H:%M:%S UTC")" >> artifacts/${{ inputs.board }}/BOARD_INFO.txt
+          set -euo pipefail
+          board="${{ inputs.board }}"
+          bindir="bin/targets/${{ inputs.target }}/${{ inputs.subtarget }}"
+          dest="artifacts/${board}"
+          mkdir -p "$dest"
+          if [ -n "$ARTIFACT_GLOB" ]; then
+            shopt -s nullglob
+            files=( "$bindir"/$ARTIFACT_GLOB )
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "No images matched ${ARTIFACT_GLOB} in ${bindir}"
+              ls -lah "$bindir" || true
+              exit 1
+            fi
+            cp "${files[@]}" "$dest/"
+          else
+            cp "$bindir"/*.img.gz "$dest/" 2>/dev/null || true
+            cp "$bindir"/*sysupgrade.bin "$dest/" 2>/dev/null || true
+          fi
+          cp "$bindir"/sha256sums "$dest/" 2>/dev/null || true
+          {
+            echo "Board: ${board}"
+            echo "Description: ${{ inputs.description }}"
+            echo "Target: ${{ inputs.target }}/${{ inputs.subtarget }}"
+            if [ -n "$ONLY_DEVICE" ]; then
+              echo "Device: ${ONLY_DEVICE}"
+            fi
+            echo "Build Date: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
+          } > "$dest/BOARD_INFO.txt"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: firmware-${{ inputs.board }}
+          name: ${{ inputs.artifact_name != '' && inputs.artifact_name || format('firmware-{0}', inputs.board) }}
           path: artifacts/${{ inputs.board }}/*
           if-no-files-found: error
           retention-days: 5
