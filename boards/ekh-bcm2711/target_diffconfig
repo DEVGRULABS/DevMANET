@@ -68,3 +68,9 @@ CONFIG_PACKAGE_rtl-ais=y
 CONFIG_PACKAGE_dump1090=m
 CONFIG_PACKAGE_adsbtocot=m
 CONFIG_PACKAGE_aiscot=m
+
+# External USB Wi-Fi for SIGINT survey (monitor mode). These are not the
+# MM8108 HaLow mesh. brcmfmac stays the onboard client radio.
+CONFIG_PACKAGE_kmod-mt76x2u=y
+CONFIG_PACKAGE_kmod-mt7921u=y
+CONFIG_PACKAGE_kmod-rtl8812au-ct=y
