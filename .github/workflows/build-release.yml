@@ -16,6 +16,8 @@ on:
 
 jobs:
   build-ekh-bcm2711:
+    # Forks cannot publish to OpenMANET/packages-repo. See build-rpi4-mm8108-usb.yml.
+    if: github.repository == 'OpenMANET/firmware'
     name: Build ekh-bcm2711
     uses: ./.github/workflows/build-firmware.yml
     with:
@@ -28,6 +30,7 @@ jobs:
     secrets: inherit
 
   build-ekh-bcm2710:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build ekh-bcm2710
     uses: ./.github/workflows/build-firmware.yml
     with:
@@ -40,6 +43,7 @@ jobs:
     secrets: inherit
 
   build-halowlink2:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build HalowLink2
     uses: ./.github/workflows/build-firmware.yml
     with:
@@ -52,6 +56,7 @@ jobs:
     secrets: inherit
 
   build-hd01-v2:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build HD01 V2
     uses: ./.github/workflows/build-firmware.yml
     with:
@@ -64,6 +69,7 @@ jobs:
     secrets: inherit
 
   build-venice:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build venice
     uses: ./.github/workflows/build-firmware.yml
     with:
@@ -76,6 +82,7 @@ jobs:
     secrets: inherit
 
   publish-packages:
+    if: github.repository == 'OpenMANET/firmware' && success()
     name: Publish Packages to packages-repo
     needs: [build-ekh-bcm2711, build-ekh-bcm2710, build-halowlink2, build-hd01-v2, build-venice]
     runs-on: ubuntu-24.04
@@ -146,6 +153,7 @@ jobs:
           fi
 
   release:
+    if: github.repository == 'OpenMANET/firmware' && success()
     name: Create GitHub Release
     needs: [build-ekh-bcm2711, build-ekh-bcm2710, build-halowlink2, build-hd01-v2, build-venice]
     runs-on: ubuntu-24.04

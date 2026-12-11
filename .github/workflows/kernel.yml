@@ -29,6 +29,7 @@ concurrency:
 
 jobs:
   build-kernels:
+    if: github.repository == 'OpenMANET/firmware'
     name: Build all affected Kernels
     permissions:
       contents: read

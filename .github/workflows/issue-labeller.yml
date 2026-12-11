@@ -5,6 +5,7 @@ on:
 
 jobs:
   label-component:
+    if: github.repository == 'OpenMANET/firmware'
     name: Validate and Tag Bug Report
     permissions:
       issues: write
