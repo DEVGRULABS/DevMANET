@@ -64,6 +64,7 @@ CONFIG_TARGET_ROOTFS_EXT4FS=n
 # AIS bridges stay selectable (=m) so they are not running until installed.
 # Last assignment wins over the common feed's =m / =n lines.
 CONFIG_PACKAGE_rtl-sdr=y
+CONFIG_PACKAGE_rtl-ais=y
 CONFIG_PACKAGE_dump1090=m
 CONFIG_PACKAGE_adsbtocot=m
 CONFIG_PACKAGE_aiscot=m

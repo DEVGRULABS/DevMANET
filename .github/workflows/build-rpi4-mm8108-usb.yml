@@ -1,11 +1,8 @@
 name: Build rpi4-mm8108-usb
 
 # Baseline image for a Raspberry Pi 4B with the Morse Micro MM8108 HaLow
-# USB hat. Uploads the image as a workflow artifact. Does not publish a
-# release or need OpenMANET tokens.
-
-permissions:
-  contents: read
+# USB hat. Pull requests upload an artifact kept for 90 days. Pushes to
+# 24.10 and manual runs also publish a GitHub Release with GITHUB_TOKEN.
 
 on:
   workflow_dispatch:
@@ -15,6 +12,18 @@ on:
       - 'boards/ekh-bcm2711/**'
       - 'boards/common/**'
       - 'target/linux/bcm27xx/**'
+      - 'package/base-files/**'
+      - '.github/workflows/build-rpi4-mm8108-usb.yml'
+      - '.github/workflows/build-firmware.yml'
+  push:
+    branches:
+      - '24.10'
+    paths:
+      - 'feeds.conf.default'
+      - 'boards/ekh-bcm2711/**'
+      - 'boards/common/**'
+      - 'target/linux/bcm27xx/**'
+      - 'package/base-files/**'
       - '.github/workflows/build-rpi4-mm8108-usb.yml'
       - '.github/workflows/build-firmware.yml'
 
@@ -25,6 +34,8 @@ concurrency:
 jobs:
   build:
     name: Build rpi4-mm8108-usb
+    permissions:
+      contents: read
     uses: ./.github/workflows/build-firmware.yml
     with:
       board: ekh-bcm2711
@@ -34,3 +45,50 @@ jobs:
       only_device: bcm2711_mm8108-usb
       artifact_glob: "*rpi4-mm8108-usb*"
       artifact_name: firmware-rpi4-mm8108-usb
+      artifact_retention_days: 90
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Name the release
+        id: rel
+        run: |
+          set -euo pipefail
+          code=$(sed -n 's/^CONFIG_VERSION_CODE="\(.*\)"/\1/p' boards/common/general_diffconfig)
+          code=${code:-24.10}
+          short=${GITHUB_SHA::7}
+          echo "tag=devgrulabs-${code}-${short}" >> "$GITHUB_OUTPUT"
+          echo "version=${code}" >> "$GITHUB_OUTPUT"
+
+      - name: Download the image
+        uses: actions/download-artifact@v7
+        with:
+          name: firmware-rpi4-mm8108-usb
+          path: release-files
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.rel.outputs.tag }}"
+          notes="DEVGRULABS ${{ steps.rel.outputs.version }} image for Raspberry Pi 4B with MM8108 HaLow USB.
+
+          Commit: ${GITHUB_SHA}
+          This release is created with the workflow's GITHUB_TOKEN. It does not use a separate publish token."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release-files/* --clobber
+          else
+            gh release create "$tag" release-files/* \
+              --title "$tag" \
+              --notes "$notes" \
+              --target "$GITHUB_SHA"
+          fi
