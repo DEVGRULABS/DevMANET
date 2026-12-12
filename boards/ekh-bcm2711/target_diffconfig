@@ -59,3 +59,12 @@ CONFIG_PACKAGE_kmod-r8125=y
 CONFIG_PACKAGE_kmod-of-mdio=y
 # Disable ext4 image creation.
 CONFIG_TARGET_ROOTFS_EXT4FS=n
+
+# RTL-SDR tools (rtl_power, librtlsdr) ship in the Pi 4 image. ADS-B and
+# AIS bridges stay selectable (=m) so they are not running until installed.
+# Last assignment wins over the common feed's =m / =n lines.
+CONFIG_PACKAGE_rtl-sdr=y
+CONFIG_PACKAGE_rtl-ais=y
+CONFIG_PACKAGE_dump1090=m
+CONFIG_PACKAGE_adsbtocot=m
+CONFIG_PACKAGE_aiscot=m

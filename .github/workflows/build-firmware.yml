@@ -44,6 +44,11 @@ on:
         required: false
         type: string
         default: ''
+      artifact_retention_days:
+        description: 'How long the firmware artifact is kept. PR builds of the Pi 4 image use 90.'
+        required: false
+        type: number
+        default: 5
     secrets:
       USIGN_PRIVATE_KEY:
         description: 'usign private key used to sign package indexes. Optional; an ephemeral key is generated when absent.'
@@ -254,7 +259,7 @@ jobs:
           name: ${{ inputs.artifact_name != '' && inputs.artifact_name || format('firmware-{0}', inputs.board) }}
           path: artifacts/${{ inputs.board }}/*
           if-no-files-found: error
-          retention-days: 5
+          retention-days: ${{ inputs.artifact_retention_days }}
 
       - name: Upload target packages
         if: inputs.releasepackages
